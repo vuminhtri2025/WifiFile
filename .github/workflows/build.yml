@@ -26,8 +26,8 @@ jobs:
         id: src
         run: |
           set -e
-          # Ưu tiên zip tên YYYYMMDD_hhmm mới nhất; nếu không có thì lấy zip bất kỳ
-          ZIP=$(ls -1 [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9].zip 2>/dev/null | sort | tail -n 1 || true)
+          # Ưu tiên zip có đuôi _YYYYMMDD_hhmm mới nhất; nếu không có thì lấy zip bất kỳ
+          ZIP=$(ls -1 *.zip 2>/dev/null | grep -E '[0-9]{8}_[0-9]{4}\.zip$' | awk '{print substr($0,length($0)-16) "\t" $0}' | sort | tail -n 1 | cut -f2 || true)
           if [ -z "$ZIP" ]; then ZIP=$(ls -1 *.zip 2>/dev/null | head -n 1 || true); fi
           if [ -n "$ZIP" ]; then
             echo ">> Giải nén: $ZIP"
@@ -67,9 +67,21 @@ jobs:
         working-directory: ${{ steps.src.outputs.root }}
         run: gradle assembleRelease --no-daemon --stacktrace
 
+      - name: Đặt tên APK theo mẫu TênDựÁn_YYYYMMDD_hhmm (giờ Việt Nam)
+        id: name
+        working-directory: ${{ steps.src.outputs.root }}
+        run: |
+          set -e
+          PROJECT=$(sed -n 's/^rootProject\.name *= *"\(.*\)".*/\1/p' settings.gradle.kts)
+          NAME="${PROJECT:-App}_$(TZ=Asia/Ho_Chi_Minh date +%Y%m%d_%H%M)"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/$NAME.apk"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo ">> $NAME.apk"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: WifiShare-apk
-          path: ${{ steps.src.outputs.root }}/app/build/outputs/apk/release/*.apk
+          name: ${{ steps.name.outputs.name }}
+          path: ${{ steps.src.outputs.root }}/dist/${{ steps.name.outputs.name }}.apk
           if-no-files-found: error
